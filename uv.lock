@@ -87,7 +87,7 @@ wheels = [
 ]
 
 [[package]]
-name = "dartboard"
+name = "dartboard-quant"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

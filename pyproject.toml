@@ -1,5 +1,5 @@
 [project]
-name = "Dartboard"
+name = "dartboard-quant"
 version = "0.1.0"
 description = "Alpha factor significance testing, calibrated against random factors"
 readme = "README.md"

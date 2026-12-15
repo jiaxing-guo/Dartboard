@@ -52,8 +52,8 @@ blindfolded monkey throwing darts at the stock pages picks as well as the expert
 
 ## Installation
 
-Dartboard is not on PyPI yet. From a checkout, with a [Rust toolchain](https://rustup.rs)
-(1.96 or later):
+Dartboard is not on PyPI yet; it will be `dartboard-quant` there. From a checkout, with a
+[Rust toolchain](https://rustup.rs) (1.96 or later):
 
 ```sh
 pip install .

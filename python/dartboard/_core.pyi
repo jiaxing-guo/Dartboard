@@ -1,47 +1,51 @@
-"""Compiled kernels. Arrays are sessions by names and contiguous in either memory order."""
+"""Compiled kernels. Arrays are dates by assets and contiguous in either memory order."""
 
 import numpy as np
 import numpy.typing as npt
 
-def ranks(
-    values: npt.NDArray[np.float64], usable: npt.NDArray[np.bool_], *, pct: bool
+def compute_forward_returns(
+    returns: npt.NDArray[np.float64], *, trading_delay: int, holding_period: int
 ) -> npt.NDArray[np.float64]: ...
-def rank_ic(
-    signal: npt.NDArray[np.float64],
-    forward: npt.NDArray[np.float64],
-    usable: npt.NDArray[np.bool_],
+def rank_assets(
+    values: npt.NDArray[np.float64], universe: npt.NDArray[np.bool_], *, as_percentile: bool
+) -> npt.NDArray[np.float64]: ...
+def compute_rank_ic(
+    factor: npt.NDArray[np.float64],
+    forward_returns: npt.NDArray[np.float64],
+    universe: npt.NDArray[np.bool_],
+    groups: npt.NDArray[np.uint32] | None,
     *,
-    min_names: int,
+    min_assets: int,
 ) -> npt.NDArray[np.float64]: ...
-def forward_returns(
-    returns: npt.NDArray[np.float64], *, delay: int, horizon: int
-) -> npt.NDArray[np.float64]: ...
-def newey_west_t(values: npt.NDArray[np.float64], lags: int) -> float: ...
-def quantiles(
-    signal: npt.NDArray[np.float64],
-    forward: npt.NDArray[np.float64],
-    usable: npt.NDArray[np.bool_],
+def newey_west_t_statistic(values: npt.NDArray[np.float64], lags: int) -> float: ...
+def summarize_quantiles(
+    factor: npt.NDArray[np.float64],
+    forward_returns: npt.NDArray[np.float64],
+    universe: npt.NDArray[np.bool_],
+    groups: npt.NDArray[np.uint32] | None,
     *,
-    quantiles: int,
-    horizon: int,
+    num_quantiles: int,
+    holding_period: int,
 ) -> tuple[list[float], float, float]: ...
-def turnover(
-    signal: npt.NDArray[np.float64],
-    usable: npt.NDArray[np.bool_],
+def compute_top_quantile_turnover(
+    factor: npt.NDArray[np.float64],
+    universe: npt.NDArray[np.bool_],
+    groups: npt.NDArray[np.uint32] | None,
     *,
-    quantiles: int,
-    horizon: int,
+    num_quantiles: int,
+    holding_period: int,
 ) -> float: ...
-def persistent_noise(
-    shape: tuple[int, int], *, persistence: float, seed: int, draw: int
+def generate_random_factor(
+    shape: tuple[int, int], *, persistence: float, random_seed: int, factor_number: int
 ) -> npt.NDArray[np.float64]: ...
-def null_t_stats(
-    forward: npt.NDArray[np.float64],
-    usable: npt.NDArray[np.bool_],
+def test_random_factors(
+    forward_returns: npt.NDArray[np.float64],
+    universe: npt.NDArray[np.bool_],
+    groups: npt.NDArray[np.uint32] | None,
     *,
     persistence: float,
-    min_names: int,
-    lags: int,
-    draws: int,
-    seed: int,
+    min_assets: int,
+    newey_west_lags: int,
+    num_random_factors: int,
+    random_seed: int,
 ) -> npt.NDArray[np.float64]: ...

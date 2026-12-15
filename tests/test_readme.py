@@ -6,12 +6,14 @@ from pathlib import Path
 README = Path(__file__).parents[1] / "README.md"
 
 
-def test_quick_start_prints_what_the_readme_shows() -> None:
-    text = README.read_text()
-    code = re.search(r"```python\n(.*?)```", text, re.DOTALL)
-    output = re.search(r"```text\n(.*?)```", text, re.DOTALL)
-    assert code and output
-    found = subprocess.run(
-        [sys.executable, "-c", code[1]], capture_output=True, check=True, text=True
+def test_examples_print_what_the_readme_shows() -> None:
+    examples = re.findall(
+        r"```python\n(.*?)```\n\n```text\n(.*?)```", README.read_text(), re.DOTALL
     )
-    assert found.stdout == output[1]
+    assert len(examples) == 2
+    # Later examples use the variables of earlier ones.
+    script = "".join(code for code, _ in examples)
+    printed = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, check=True, text=True
+    )
+    assert printed.stdout == "".join(output for _, output in examples)

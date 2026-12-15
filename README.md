@@ -1,6 +1,6 @@
 <h1 align="center">Dartboard</h1>
 
-<p align="center"><b>Does your signal beat a dartboard?</b></p>
+<p align="center"><b>Alpha factor significance testing for Python: does your factor beat a dartboard?</b></p>
 
 <p align="center">
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-blue">
@@ -11,8 +11,8 @@
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
-  <a href="#why-dartboard">Why Dartboard</a> ·
-  <a href="#performance">Performance</a> ·
+  <a href="#why-is-my-ic-t-statistic-so-high">Why it matters</a> ·
+  <a href="#how-does-dartboard-compare">Comparison</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#api">API</a> ·
   <a href="#limitations">Limitations</a>
@@ -20,30 +20,35 @@
 
 ---
 
-Dartboard tests cross-sectional trading signals: does a high score today come before a high
-return tomorrow? It computes rank ICs, quantile returns, turnover and Newey–West t-statistics
-on pandas tables. Then it throws the darts: it runs the same test on thousands of random
-signals that change as fast as yours, and tells you how often luck alone does as well.
+Dartboard is a Python library that tests whether an alpha factor (a trading signal that scores
+many stocks each day) predicts returns better than luck. It computes the factor's rank
+information coefficient (IC), then runs the same test on a thousand random factors with
+similar turnover. The p-value is the share of random factors that do as well.
+
+This matters because the usual test is far too easy to pass. In our simulation, a plain t-test
+on overlapping 21-day returns called **66% of useless factors significant** at the 5% level.
+Dartboard called 6%.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/false-positives-dark.svg">
+  <img alt="False positive rates of three tests on useless factors, for holding periods of 5, 21 and 63 days. Plain t-test: 36%, 66% and 79%. Newey-West: 7%, 10% and 12%. Dartboard: 5%, 6% and 5%." src="docs/false-positives-light.svg">
+</picture>
 
 The name comes from Burton Malkiel's *A Random Walk Down Wall Street* (1973), in which a
 blindfolded monkey throwing darts at the stock pages picks as well as the experts.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/false-positives-dark.svg">
-  <img alt="Column chart. A plain t-test calls 34%, 62% and 78% of random signals significant at 5, 21 and 63 sessions. Newey-West calls 7%, 8% and 11%. Dartboard calls 5%, 5% and 4%." src="docs/false-positives-light.svg">
-</picture>
-
 ## Features
 
-- **Calibrated significance.** p-values and t-statistics come from random signals tested on
-  your own returns, not from a normal table.
-- **Matched noise.** Random signals get the turnover of the signal they are compared with,
-  because slow signals get lucky more often than fast ones.
-- **Fast.** A multithreaded Rust core computes rank ICs about 60 times faster than pandas or
-  SciPy, which makes a thousand random signals a matter of seconds.
-- **Careful with data.** Universes that change, missing values, ties, trading delays and
-  total losses all have defined behavior. Misaligned tables raise an error.
-- **Small.** Nine public names, full type hints, and only NumPy and pandas as dependencies.
+- **p-values you can trust.** Random factors take the same test as yours, on your own returns.
+- **Sector-neutral tests.** Rank stocks only against their own sector, industry or country.
+- **Many factors at once.** Test a whole list over several holding periods, with p-values
+  corrected for the number of tests.
+- **Fast.** A multithreaded Rust core computes rank ICs more than 50 times faster than
+  pandas or SciPy, so a thousand random factors take seconds.
+- **Hard to misuse.** Prices passed as returns, percentages, unsorted dates and too few stocks
+  raise clear errors instead of giving wrong answers.
+- **Works with your data.** Takes pandas tables of dates by assets, or the date and asset
+  `Series` that Alphalens uses. Only NumPy and pandas are required.
 
 ## Installation
 
@@ -56,8 +61,9 @@ pip install .
 
 ## Quick start
 
-Every table is a `DataFrame` of sessions by names. This signal is pure noise, with a seed
-picked because it looks good:
+### Test one factor
+
+This factor is pure noise, with a seed picked because it looks good:
 
 ```python
 import numpy as np
@@ -65,132 +71,175 @@ import pandas as pd
 
 import dartboard
 
-sessions = pd.bdate_range("2020-01-01", periods=1260)
-names = [f"N{i:03}" for i in range(500)]
+dates = pd.bdate_range("2020-01-01", periods=1260)
+stocks = [f"STOCK{number:03}" for number in range(500)]
 random = np.random.default_rng(0)
-returns = pd.DataFrame(random.normal(0, 0.02, (1260, 500)), sessions, names)
-signal = dartboard.persistent_noise(sessions, names, persistence=0.99, seed=11)
+returns = pd.DataFrame(random.normal(0, 0.02, (1260, 500)), dates, stocks)
+factor = dartboard.generate_random_factor(dates, stocks, persistence=0.99, random_seed=29)
 
-report = dartboard.evaluate(signal, returns, horizon=21)
-null = dartboard.null_distribution(returns, horizon=21, turnover=report.turnover)
-
+report = dartboard.evaluate_factor(factor, returns, holding_period=21)
 print(report)
-print(f"  Calibrated t-statistic {null.calibrate(report.t_stat):+15.2f}")
-print(f"  p-value                {null.p_value(report.t_stat):15.3f}")
 ```
 
 ```text
-Signal test, 21-session returns
-  Sessions with an IC              1,238
-  Names per session                500.0
-  Mean rank IC                   +0.0105
-  t-statistic (42 lags)            +2.19
-  Top minus bottom quantile      +0.171%
-  Top quantile turnover             0.34
-  Calibrated t-statistic           +1.89
-  p-value                          0.059
+Factor test, holding period of 21
+  Dates with an IC               1,238
+  Assets per date                500.0
+  Mean rank IC                 +0.0085
+  Newey-West t-statistic         +2.01
+  Calibrated t-statistic         +1.79
+  p-value                        0.074
+  Top minus bottom quantile    +0.107%
+  Top quantile turnover           0.33
 ```
 
-The Newey–West t-statistic clears the usual bar of 1.96. Among random signals of the same
-speed, it is not rare enough to pass a 5% test.
+The Newey–West t-statistic clears the usual bar of 1.96. Among random factors with similar
+turnover, it is not rare enough to pass a 5% test.
 
-To use your own data, start from prices and a table of scores:
+### Test many factors
+
+The more factors you try, the luckier the best one looks. These twenty are all noise:
+
+```python
+factors = {
+    f"factor {number}": dartboard.generate_random_factor(
+        dates, stocks, persistence=0.95, random_seed=1, factor_number=number
+    )
+    for number in range(1, 21)
+}
+results = dartboard.compare_factors(factors, returns, holding_periods=[5, 21])
+best = results.nsmallest(3, "p_value").reset_index()
+print(best[["factor", "holding_period", "p_value", "adjusted_p_value"]].round(3))
+```
+
+```text
+      factor  holding_period  p_value  adjusted_p_value
+0  factor 11               5    0.004             0.160
+1  factor 12              21    0.017             0.682
+2  factor 12               5    0.026             0.988
+```
+
+On its own, the best one looks convincing. After 40 tests, it is nothing special.
+
+### Use your own data
+
+Start from prices, your factor and a sector for each stock:
 
 ```python
 returns = prices.pct_change(fill_method=None)
-report = dartboard.evaluate(scores.reindex_like(returns), returns, horizon=21, universe=universe)
+report = dartboard.evaluate_factor(factor, returns, holding_period=21, groups=sectors)
 ```
 
-Coming from Alphalens? `factor.unstack()` turns its date and asset index into this layout.
+Returns are fractions: 0.01 means 1%. By default, a factor from today's close trades at
+tomorrow's close; change that with `trading_delay`.
 
-## Why Dartboard
+## Why is my IC t-statistic so high?
 
-The t-statistic of an information coefficient (IC) is usually too large, for three reasons:
+A t-statistic on the information coefficient is usually too large, for three reasons:
 
-1. **Forward returns overlap.** Two neighboring 21-day returns share 20 days, so daily ICs
-   are far from independent. A plain t-test, as in
-   [Alphalens](https://github.com/stefan-jansen/alphalens-reloaded), ignores this.
+1. **Forward returns overlap.** Two neighboring 21-day returns share 20 days, so daily ICs are
+   far from independent. A plain t-test ignores this.
 2. **Corrections are approximate.** A Newey–West variance accounts for the overlap, but it is
    itself a noisy estimate that tends to be too small in a few years of data.
-3. **Markets have memory.** A slow signal keeps the same accidental exposures for months. If
-   they pay off for a while, the signal looks skilled.
+3. **Markets trend.** A slow factor keeps the same accidental exposures for months. If they pay
+   off for a while, the factor looks skilled.
 
-Simulation handles all three at once. The random signals face the same returns, overlaps and
+Dartboard handles all three at once. Random factors face the same returns, overlaps and
 variance estimate as yours, so their t-statistics show what luck is worth in your test.
 
-The chart above counts false positives among 2,000 random signals per horizon:
+### False positive rates
 
-| Forward return | Plain t-test | Newey-West | Dartboard |
+Each number is the share of 2,000 useless factors that a test calls significant at the 5%
+level. A sound test gives about 5%.
+
+| Independent returns | Plain t-test | Newey-West | Dartboard |
 |---|---:|---:|---:|
-| 5 sessions | 34.0% | 7.4% | 5.1% |
-| 21 sessions | 62.1% | 8.2% | 4.7% |
-| 63 sessions | 77.8% | 11.0% | 4.5% |
+| 5-day holding period | 35.8% | 7.3% | 4.6% |
+| 21-day holding period | 65.5% | 9.7% | 5.7% |
+| 63-day holding period | 78.8% | 12.2% | 5.5% |
 
-These returns are independent normal draws, the easiest case. Rates have a sampling error of
-about one percentage point. Reproduce them with `examples/false_positives.py`.
+Independent returns are the easiest case. When sector returns trend, Newey–West misses much
+more, and factors that favor whole sectors need `groups` (21-day holding period):
 
-### Compared with other tools
+| Trending sectors | Newey-West | Dartboard | Dartboard with `groups` |
+|---|---:|---:|---:|
+| 0% of the factor is its sector | 16.2% | 4.9% | 5.6% |
+| 30% of the factor is its sector | 18.8% | 7.4% | 5.6% |
+| 70% of the factor is its sector | 18.6% | 7.6% | 5.6% |
 
-| | Dartboard | Alphalens | Deflated Sharpe ratio, PBO |
-|---|---|---|---|
-| Question | Is this signal better than noise? | What does this signal look like? | Did I pick the best of many backtests? |
-| Significance | Simulated, matched on turnover | Plain t-test | Corrected for the number of trials |
-| Output | Numbers | Charts and tear sheets | One probability |
+Rates have a sampling error of one to two percentage points. Reproduce them with
+`examples/false_positives.py`.
 
-They answer different questions and work well together. Dartboard judges one signal at a time:
-if you tried a hundred, correct its p-value for that as well.
+## How does Dartboard compare?
+
+| | Dartboard | [Alphalens](https://github.com/stefan-jansen/alphalens-reloaded) | [ml4t-diagnostic](https://github.com/ml4t/diagnostic), [factrix](https://github.com/awwesomeman/factrix), [skfolio](https://github.com/skfolio/skfolio) | Deflated Sharpe ratio |
+|---|---|---|---|---|
+| Question | Is this factor better than luck? | What does this factor look like? | Several, from factor analysis to portfolios | Is my best backtest just the luckiest? |
+| IC significance | Random factors with similar turnover | Plain t-test | Newey–West or a similar correction | Not its purpose |
+| Charts and backtests | No | Charts | Varies | No |
+
+They work well together: explore a factor in Alphalens, test it here, and judge the final
+strategy with a deflated Sharpe ratio.
 
 ## Performance
 
-2,000 sessions by 3,000 names, on a 14-core Apple Silicon laptop:
+2,000 dates by 3,000 stocks, on a 14-core Apple Silicon laptop:
 
 | Operation | Time |
 |---|---:|
-| Rank IC, `scipy.stats.spearmanr` per session | 0.95 s |
-| Rank IC, pandas rank and corrwith | 0.97 s |
-| Rank IC, `dartboard.rank_ic` | 16 ms |
-| Full test, `dartboard.evaluate` | 42 ms |
-| 1,000 random signals, `dartboard.null_distribution` | 3.3 s |
+| Rank IC: `scipy.stats.spearmanr` for each date | 1.0 s |
+| Rank IC: pandas rank and corrwith | 1.0 s |
+| Rank IC: `compute_rank_ic` | 17 ms |
+| One factor against 1,000 random ones: `evaluate_factor` | 3.7 s |
+| The same within 11 sectors | 3.6 s |
+| 20 factors against 2,000 random ones each: `compare_factors` | 35 s |
 
-Reproduce them with `examples/benchmark.py`.
+Factors with the same stocks and similar turnover share their random factors, so testing many
+costs less than testing each alone. Reproduce the times with `examples/benchmark.py`.
 
 ## How it works
 
-1. **Forward returns.** A signal from the close of session *t* trades at the close of *t* +
-   `delay` and earns the next `horizon` returns.
-2. **Rank IC.** In each session, the Spearman correlation between scores and forward returns.
-3. **t-statistic.** The mean IC over its Newey–West standard error, with `2 * horizon` lags.
-4. **Null distribution.** Each random signal gives every name a uniform score, which it keeps
-   from one session to the next with a fixed probability. Dartboard finds the probability that
-   reproduces your signal's turnover, then runs steps 2 and 3 on every random signal.
-5. **Calibration.** The p-value is the share of random signals with a t-statistic at least as
-   far from zero, counting yours as one of them. The calibrated t-statistic is the standard
-   normal value with the same p-value.
+1. **Forward returns.** A factor from the close of day *t* trades at the close of day *t* +
+   `trading_delay` and earns the returns of the next `holding_period` days.
+2. **Rank IC.** Each day, the Spearman correlation between the factor and the forward returns.
+   With `groups`, stocks are ranked within their group and the correlation pools the groups.
+3. **t-statistic.** The mean IC over its Newey–West standard error, with twice the holding
+   period as lags.
+4. **Random factors.** Each one gives every stock a random score, which it keeps from day to
+   day with a fixed probability. Dartboard picks the probability whose turnover is closest to
+   your factor's, then runs steps 2 and 3 on every random factor.
+5. **p-value.** The share of random factors with a t-statistic at least as far from zero,
+   counting yours as one of them. The calibrated t-statistic is the standard normal value with
+   the same p-value.
+6. **Many tests.** `compare_factors` adjusts p-values with Holm's method, which stays valid
+   when factors are related to each other.
 
-The number of draws limits what you can claim. With 1,000 draws the smallest p-value is about
-0.001 and the largest calibrated t-statistic is 3.29.
+The number of random factors limits what you can claim. With 1,000, the smallest p-value is
+about 0.001 and the largest calibrated t-statistic is 3.29.
 
 ## API
 
 | Name | Purpose |
 |---|---|
-| `evaluate` | Test a signal; returns a `SignalReport` |
-| `null_distribution` | Test random signals of the same speed; returns a `NullDistribution` |
-| `NullDistribution.p_value` | Two-sided p-value of a t-statistic |
-| `NullDistribution.calibrate` | Standard normal equivalent of a t-statistic |
-| `persistent_noise` | One random signal, to check your own pipeline |
-| `forward_returns`, `rank`, `rank_ic`, `newey_west_t` | The steps of the test on their own |
+| `evaluate_factor` | Test one factor; returns a `FactorReport` |
+| `compare_factors` | Test many factors and holding periods; returns a `DataFrame` |
+| `generate_random_factor` | A useless factor, to check your own backtest |
+| `compute_forward_returns`, `rank_assets`, `compute_rank_ic`, `newey_west_t_statistic` | The steps of the test on their own |
+| `FactorReport.null_distribution` | The t-statistics of the random factors |
 
-Every function has a full docstring: try `help(dartboard.evaluate)`. The Rust crate works without
-Python too; run `cargo doc --open` for its documentation.
+Every function has a full docstring: try `help(dartboard.evaluate_factor)`. The Rust crate
+works without Python too; run `cargo doc --open` for its documentation.
 
 ## Limitations
 
-- **Costs are not included.** A significant IC can still lose money after trading costs.
-- **One kind of noise.** Random signals keep or redraw their scores. A moving-window signal
-  changes more smoothly, so matching its turnover is an approximation.
-- **Your data's flaws remain.** Survivorship bias and look-ahead in the inputs affect your
-  signal but not the noise, so calibration cannot find them.
+- **Trading costs are not included.** A significant factor can still lose money after costs.
+- **One kind of randomness.** Random factors keep or redraw their scores, while a moving
+  average changes smoothly. In our tests, 4% to 7% of useless moving averages passed the 5%
+  test.
+- **Sector bets need `groups`.** Without it, factors that favor whole sectors pass a little too
+  often when sectors trend, as the second table shows.
+- **Your data's flaws remain.** Survivorship bias and look-ahead affect your factor but not the
+  random ones, so no p-value here can reveal them.
 
 ## Contributing
 
@@ -212,6 +261,8 @@ Please add a test with each change in behavior, and a benchmark with each claim 
   Autocorrelation Consistent Covariance Matrix*, Econometrica.
 - Kiefer and Vogelsang (2005), *A New Asymptotic Theory for
   Heteroskedasticity-Autocorrelation Robust Tests*, Econometric Theory.
+- Holm (1979), *A Simple Sequentially Rejective Multiple Test Procedure*, Scandinavian Journal
+  of Statistics.
 - Phipson and Smyth (2010), *Permutation P-values Should Never Be Zero*, Statistical
   Applications in Genetics and Molecular Biology.
 - Bailey and López de Prado (2014), *The Deflated Sharpe Ratio*, Journal of Portfolio

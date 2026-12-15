@@ -1,30 +1,31 @@
-"""Fast cross-sectional signal tests, calibrated against random signals.
+"""Alpha factor significance testing, calibrated against random factors.
 
-Every table is a pandas ``DataFrame`` of sessions (rows, oldest first) by names (columns).
+Every input is a pandas panel: a ``DataFrame`` of dates (rows, oldest first) by assets
+(columns), or a ``Series`` indexed by date and asset, as Alphalens uses.
 
-Test a signal with `evaluate`, then compare its t-statistic with `null_distribution`: the
-t-statistics that random signals earn on the same returns. The steps of the test are also
-functions of their own: `forward_returns`, `rank`, `rank_ic` and `newey_west_t`.
+`evaluate_factor` tests one factor and reports how often a random factor does as well.
+`compare_factors` tests several factors and holding periods, and corrects for the number of
+tests. The steps of the test are also functions of their own: `compute_forward_returns`,
+`rank_assets`, `compute_rank_ic` and `newey_west_t_statistic`.
 """
 
-from dartboard.null import NullDistribution, null_distribution, persistent_noise
-from dartboard.signals import (
-    SignalReport,
-    evaluate,
-    forward_returns,
-    newey_west_t,
-    rank,
-    rank_ic,
+from dartboard.evaluation import FactorReport, compare_factors, evaluate_factor
+from dartboard.factor_statistics import (
+    compute_forward_returns,
+    compute_rank_ic,
+    newey_west_t_statistic,
+    rank_assets,
 )
+from dartboard.random_factors import NullDistribution, generate_random_factor
 
 __all__ = [
+    "FactorReport",
     "NullDistribution",
-    "SignalReport",
-    "evaluate",
-    "forward_returns",
-    "newey_west_t",
-    "null_distribution",
-    "persistent_noise",
-    "rank",
-    "rank_ic",
+    "compare_factors",
+    "compute_forward_returns",
+    "compute_rank_ic",
+    "evaluate_factor",
+    "generate_random_factor",
+    "newey_west_t_statistic",
+    "rank_assets",
 ]

@@ -1,13 +1,13 @@
 [package]
 name = "dartboard"
 version = "0.1.0"
-description = "Fast cross-sectional signal tests, calibrated against random signals"
+description = "Alpha factor significance testing, calibrated against random factors"
 authors = ["Guo Jiaxing"]
 edition = "2024"
 rust-version = "1.96"
 license = "Apache-2.0"
 readme = "README.md"
-keywords = ["finance", "quant", "statistics", "backtesting", "information-coefficient"]
+keywords = ["finance", "quant", "statistics", "factor-analysis", "information-coefficient"]
 categories = ["finance", "mathematics", "science"]
 exclude = ["python/", "tests/", "examples/", "docs/", "pyproject.toml", "uv.lock"]
 

@@ -4,7 +4,7 @@ use rayon::prelude::*;
 
 use crate::{
     PanelView,
-    information_coefficient::{collect_known_values, group_lookup, rank_within_groups},
+    information_coefficient::{RankValue, collect_known_values, group_lookup, rank_within_groups},
     panel::assert_group_shape,
 };
 
@@ -30,8 +30,8 @@ pub struct QuantileSummary {
 /// # Panics
 ///
 /// Panics if the panels differ in shape.
-pub fn summarize_quantiles(
-    factor: PanelView<f64>,
+pub fn summarize_quantiles<V: RankValue>(
+    factor: PanelView<V>,
     forward_returns: PanelView<f64>,
     universe: PanelView<bool>,
     groups: Option<PanelView<u32>>,
@@ -74,8 +74,8 @@ pub fn summarize_quantiles(
 /// # Panics
 ///
 /// Panics if the panels differ in shape.
-pub fn compute_top_quantile_turnover(
-    factor: PanelView<f64>,
+pub fn compute_top_quantile_turnover<V: RankValue>(
+    factor: PanelView<V>,
     universe: PanelView<bool>,
     groups: Option<PanelView<u32>>,
     num_quantiles: usize,
@@ -96,8 +96,8 @@ struct DateSummary {
 }
 
 /// Calls `summarize` for each date with its ranked assets and their quantiles from 0.
-fn map_dates<T: Send>(
-    factor: PanelView<f64>,
+fn map_dates<V: RankValue, T: Send>(
+    factor: PanelView<V>,
     universe: PanelView<bool>,
     groups: Option<PanelView<u32>>,
     num_quantiles: usize,

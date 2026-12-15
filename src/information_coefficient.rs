@@ -3,12 +3,56 @@
 //! Ranks match pandas' `DataFrame.rank(axis=1)` with `method="average"`: tied values share
 //! the mean of their positions, positions start at 1, and missing values stay missing.
 
+use std::cmp::Ordering;
+
 use rayon::prelude::*;
 
 use crate::{PanelView, panel::assert_group_shape};
 
 /// Dates or assets in one parallel task, enough work to pay for scheduling it.
 const TASK_SIZE: usize = 16;
+
+/// A value that assets can be ranked by.
+///
+/// Floats rank with NaN as missing and -0.0 tied with 0.0. Integers rank exactly, also beyond
+/// 2^53, where neighboring integers become the same float.
+pub trait RankValue: Copy + PartialEq + Send + Sync {
+    /// Returns whether the value is missing and takes no rank.
+    fn is_missing(self) -> bool;
+
+    /// Returns the order of two values that are not missing.
+    fn compare(&self, other: &Self) -> Ordering;
+}
+
+impl RankValue for f64 {
+    fn is_missing(self) -> bool {
+        self.is_nan()
+    }
+
+    fn compare(&self, other: &Self) -> Ordering {
+        self.total_cmp(other)
+    }
+}
+
+impl RankValue for i64 {
+    fn is_missing(self) -> bool {
+        false
+    }
+
+    fn compare(&self, other: &Self) -> Ordering {
+        self.cmp(other)
+    }
+}
+
+impl RankValue for u64 {
+    fn is_missing(self) -> bool {
+        false
+    }
+
+    fn compare(&self, other: &Self) -> Ordering {
+        self.cmp(other)
+    }
+}
 
 /// Returns a lookup of each asset's group on one date. Without groups, all share group 0.
 #[inline]
@@ -20,34 +64,53 @@ pub(crate) fn group_lookup(
 }
 
 /// Collects the known values of one date's universe, each with its asset.
-pub(crate) fn collect_known_values(
-    asset_values: &mut Vec<(f64, u32)>,
-    values: PanelView<f64>,
+pub(crate) fn collect_known_values<V: RankValue>(
+    asset_values: &mut Vec<(V, u32)>,
+    values: PanelView<V>,
     universe: PanelView<bool>,
     date: usize,
 ) {
     asset_values.clear();
     asset_values.extend((0..values.shape()[1]).filter_map(|asset| {
         let value = values.get(date, asset);
-        (universe.get(date, asset) && !value.is_nan()).then_some((value, asset as u32))
+        (universe.get(date, asset) && !value.is_missing()).then_some((value, asset as u32))
     }));
 }
 
 /// Ranks assets by value within each group.
 ///
-/// Calls `on_ranked` with each asset, its average rank from 1 and the size of its group.
-pub(crate) fn rank_within_groups(
-    asset_values: &mut [(f64, u32)],
+/// `asset_values` holds each value with its asset and must not contain missing values. It is
+/// reordered. Calls `on_ranked` with each asset, its average rank from 1 and the size of its
+/// group: groups in ascending order, and assets in ascending order of value.
+///
+/// An average rank is the mean of consecutive positions, so it is always a multiple of 1/2
+/// and exact. Use `|_| 0` to rank all assets together.
+///
+/// # Examples
+///
+/// ```
+/// use dartboard::information_coefficient::rank_within_groups;
+///
+/// // Assets 0 to 3, in two groups by odd and even number.
+/// let mut asset_values = [(0.3, 0), (0.1, 1), (0.3, 2), (0.2, 3)];
+/// let mut ranks = [0.0; 4];
+/// rank_within_groups(&mut asset_values, |asset| asset % 2, |asset, rank, _| {
+///     ranks[asset as usize] = rank;
+/// });
+/// assert_eq!(ranks, [1.5, 1.0, 1.5, 2.0]);
+/// ```
+pub fn rank_within_groups<V: RankValue>(
+    asset_values: &mut [(V, u32)],
     group_of: impl Fn(u32) -> u32,
     mut on_ranked: impl FnMut(u32, f64, usize),
 ) {
     asset_values.sort_unstable_by(|a, b| {
         let by_group = group_of(a.1).cmp(&group_of(b.1));
-        by_group.then_with(|| a.0.total_cmp(&b.0))
+        by_group.then_with(|| a.0.compare(&b.0))
     });
     for group in asset_values.chunk_by(|a, b| group_of(a.1) == group_of(b.1)) {
         let mut ranked_below = 0;
-        // `==` also ties -0.0 with 0.0, which `total_cmp` sorts next to each other.
+        // `==` also ties -0.0 with 0.0, which sort next to each other.
         for tied in group.chunk_by(|a, b| a.0 == b.0) {
             let average_rank = ranked_below as f64 + (tied.len() + 1) as f64 / 2.0;
             for &(_, asset) in tied {
@@ -58,13 +121,27 @@ pub(crate) fn rank_within_groups(
     }
 }
 
-/// Returns the distance of a rank from the middle of its group, as a share of the group.
+/// Returns the distance of a rank from the middle of its group.
 ///
-/// The share makes ranks comparable between groups of different size. An asset alone in its
-/// group is in the middle.
+/// For an average rank the result is a multiple of 1/2 and exact. An asset alone in its group
+/// is in the middle.
+///
+/// # Examples
+///
+/// ```
+/// use dartboard::information_coefficient::centered_rank;
+///
+/// assert_eq!([1.0, 2.5, 2.5, 4.0].map(|rank| centered_rank(rank, 4)), [-1.5, 0.0, 0.0, 1.5]);
+/// ```
 #[inline]
-pub(crate) fn centered_rank(rank: f64, group_size: usize) -> f64 {
-    (rank - (group_size + 1) as f64 / 2.0) / group_size as f64
+pub fn centered_rank(rank: f64, group_size: usize) -> f64 {
+    rank - (group_size + 1) as f64 / 2.0
+}
+
+/// Returns a centered rank as a share of its group, comparable between groups of any size.
+#[inline]
+pub(crate) fn centered_rank_share(rank: f64, group_size: usize) -> f64 {
+    centered_rank(rank, group_size) / group_size as f64
 }
 
 /// Returns each asset's average rank on each date.
@@ -86,8 +163,8 @@ pub(crate) fn centered_rank(rank: f64, group_size: usize) -> f64 {
 /// let universe = PanelView::row_major(&[true; 3], [1, 3]);
 /// assert_eq!(rank_assets(values, universe, false), [2.5, 1.0, 2.5]);
 /// ```
-pub fn rank_assets(
-    values: PanelView<f64>,
+pub fn rank_assets<V: RankValue>(
+    values: PanelView<V>,
     universe: PanelView<bool>,
     as_percentile: bool,
 ) -> Vec<f64> {
@@ -136,6 +213,12 @@ pub fn rank_assets(
 /// A date has no IC (NaN) with fewer than `min_assets` assets that take part, or if all its
 /// values are tied.
 ///
+/// Without groups, centered ranks are multiples of 1/2 and their products multiples of 1/4, so
+/// every sum is exact in any order. The result then takes exactly three rounded steps,
+/// `covariance / (factor_variance * return_variance).sqrt()`, and is the same on every
+/// platform. With groups, ranks are divided by the size of their group and sums run in the
+/// order of [`rank_within_groups`].
+///
 /// # Panics
 ///
 /// Panics if the panels differ in shape.
@@ -149,15 +232,15 @@ pub fn rank_assets(
 /// let forward_returns = PanelView::row_major(&[0.02, 0.01, 0.09, 0.08], [1, 4]);
 /// let universe = PanelView::row_major(&[true; 4], [1, 4]);
 /// let ic = compute_rank_ic(factor, forward_returns, universe, None, 4);
-/// assert!((ic[0] - 0.6).abs() < 1e-12);
+/// assert_eq!(ic, [0.6]);
 ///
 /// // The factor finds the better sector, but the worse asset within each sector.
 /// let sectors = PanelView::row_major(&[0, 0, 1, 1], [1, 4]);
 /// let ic = compute_rank_ic(factor, forward_returns, universe, Some(sectors), 4);
 /// assert!((ic[0] + 1.0).abs() < 1e-12);
 /// ```
-pub fn compute_rank_ic(
-    factor: PanelView<f64>,
+pub fn compute_rank_ic<V: RankValue>(
+    factor: PanelView<V>,
     forward_returns: PanelView<f64>,
     universe: PanelView<bool>,
     groups: Option<PanelView<u32>>,
@@ -179,16 +262,21 @@ pub fn compute_rank_ic(
                 for asset in 0..num_assets {
                     let score = factor.get(date, asset);
                     let outcome = forward_returns.get(date, asset);
-                    if universe.get(date, asset) && !score.is_nan() && !outcome.is_nan() {
+                    if universe.get(date, asset) && !score.is_missing() && !outcome.is_nan() {
                         scores.push((score, asset as u32));
                         outcomes.push((outcome, asset as u32));
                     }
                 }
                 let group_of = group_lookup(groups, date);
+                // One group needs no scaling, which keeps its sums exact.
+                let position = match groups {
+                    None => centered_rank,
+                    Some(_) => centered_rank_share,
+                };
                 let mut assets_taking_part = 0;
                 let (mut covariance, mut factor_variance, mut return_variance) = (0.0, 0.0, 0.0);
                 rank_within_groups(scores, group_of, |asset, rank, group_size| {
-                    let factor_rank = centered_rank(rank, group_size);
+                    let factor_rank = position(rank, group_size);
                     factor_ranks[asset as usize] = factor_rank;
                     factor_variance += factor_rank * factor_rank;
                     assets_taking_part += usize::from(group_size > 1);
@@ -197,7 +285,7 @@ pub fn compute_rank_ic(
                     return f64::NAN;
                 }
                 rank_within_groups(outcomes, group_of, |asset, rank, group_size| {
-                    let return_rank = centered_rank(rank, group_size);
+                    let return_rank = position(rank, group_size);
                     covariance += factor_ranks[asset as usize] * return_rank;
                     return_variance += return_rank * return_rank;
                 });
@@ -260,6 +348,36 @@ mod tests {
     }
 
     #[test]
+    fn integers_beyond_double_precision_keep_their_order() {
+        let universe = PanelView::row_major(&[true; 4], [1, 4]);
+        let large = 1i64 << 53;
+        let signed = [large + 1, large, -large - 1, large];
+        assert_ne!(signed[0], signed[1]);
+        assert_eq!(signed[0] as f64, signed[1] as f64);
+        let ranks = rank_assets(PanelView::row_major(&signed, [1, 4]), universe, false);
+        assert_same(&ranks, &[4.0, 2.5, 1.0, 2.5]);
+        let unsigned = [u64::MAX, u64::MAX - 1, 0, 0];
+        let ranks = rank_assets(PanelView::row_major(&unsigned, [1, 4]), universe, false);
+        assert_same(&ranks, &[4.0, 3.0, 1.5, 1.5]);
+    }
+
+    #[test]
+    fn integers_and_floats_of_the_same_order_have_the_same_ic() {
+        let integers: Vec<i64> = (0..30).map(|k| (k * 7) % 11).collect();
+        let floats: Vec<f64> = integers.iter().map(|&value| value as f64).collect();
+        let forward_returns: Vec<f64> = (0..30).map(|k| f64::from((k * 5) % 13)).collect();
+        let shape = [1, 30];
+        let returns = PanelView::row_major(&forward_returns, shape);
+        let universe = PanelView::row_major(&[true; 30], shape);
+        let of_integers = PanelView::row_major(&integers, shape);
+        let of_floats = PanelView::row_major(&floats, shape);
+        assert_eq!(
+            compute_rank_ic(of_integers, returns, universe, None, 20),
+            compute_rank_ic(of_floats, returns, universe, None, 20),
+        );
+    }
+
+    #[test]
     fn negative_and_positive_zero_tie() {
         let values = PanelView::row_major(&[0.0, -0.0, 1.0], [1, 3]);
         let universe = PanelView::row_major(&[true; 3], [1, 3]);
@@ -305,8 +423,8 @@ mod tests {
     fn ic_is_one_with_itself_and_minus_one_with_its_reverse() {
         let rising: Vec<f64> = (0..30).map(f64::from).collect();
         let falling: Vec<f64> = rising.iter().map(|value| -value).collect();
-        assert!((ic_of_one_date(&rising, &rising, None, 20) - 1.0).abs() < 1e-15);
-        assert!((ic_of_one_date(&rising, &falling, None, 20) + 1.0).abs() < 1e-15);
+        assert_eq!(ic_of_one_date(&rising, &rising, None, 20), 1.0);
+        assert_eq!(ic_of_one_date(&rising, &falling, None, 20), -1.0);
     }
 
     #[test]

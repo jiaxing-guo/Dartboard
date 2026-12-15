@@ -6,6 +6,9 @@
 /// linearly to zero. Overlapping returns make daily ICs autocorrelated, and a plain t-test
 /// that ignores this reports far too much significance.
 ///
+/// Every sum adds its terms from the first date to the last, and the autocovariances are added
+/// from the shortest lag to the longest, so the result is reproducible to the last bit.
+///
 /// Returns NaN for fewer than two values. A constant nonzero series has no variance and
 /// returns an infinity.
 ///

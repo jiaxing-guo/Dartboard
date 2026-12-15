@@ -14,7 +14,7 @@ use rayon::prelude::*;
 use crate::{
     PanelView,
     information_coefficient::{
-        centered_rank, collect_known_values, group_lookup, rank_within_groups,
+        centered_rank_share, collect_known_values, group_lookup, rank_within_groups,
     },
     newey_west::newey_west_t_statistic,
     panel::assert_group_shape,
@@ -146,7 +146,7 @@ impl<'a> RankedForwardReturns<'a> {
                 let (mut score_variance, mut return_variance) = (0.0, 0.0);
                 rank_within_groups(asset_returns, group_of, |asset, rank, group_size| {
                     let n = group_size as f64;
-                    let return_rank = centered_rank(rank, group_size);
+                    let return_rank = centered_rank_share(rank, group_size);
                     return_variance += return_rank * return_rank;
                     // Random scores are distinct, so the squares of a group's centered score
                     // ranks sum to (n^2 - 1) / 12n. Each of its n assets adds an equal part.

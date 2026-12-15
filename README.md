@@ -3,6 +3,8 @@
 <p align="center"><b>Alpha factor significance testing for Python: does your factor beat a dartboard?</b></p>
 
 <p align="center">
+  <a href="https://pypi.org/project/dartboard-quant/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/dartboard-quant"></a>
+  <a href="https://github.com/jiaxing-guo/Dartboard/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/jiaxing-guo/Dartboard/actions/workflows/tests.yml/badge.svg?branch=main"></a>
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-blue">
   <img alt="Rust core" src="https://img.shields.io/badge/core-Rust-dea584">
   <img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-green">
@@ -52,12 +54,13 @@ blindfolded monkey throwing darts at the stock pages picks as well as the expert
 
 ## Installation
 
-Dartboard is not on PyPI yet; it will be `dartboard-quant` there. From a checkout, with a
-[Rust toolchain](https://rustup.rs) (1.96 or later):
-
 ```sh
-pip install .
+pip install dartboard-quant
 ```
+
+The package is called `dartboard-quant` and is imported as `dartboard`. It needs Python 3.12 or
+later and comes ready to use on Linux, macOS and Windows. To build it from a checkout instead,
+run `pip install .` with a [Rust toolchain](https://rustup.rs) (1.96 or later).
 
 ## Quick start
 

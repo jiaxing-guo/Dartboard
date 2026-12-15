@@ -25,6 +25,10 @@ classifiers = [
     "Typing :: Typed",
 ]
 
+[project.urls]
+Repository = "https://github.com/jiaxing-guo/Dartboard"
+Issues = "https://github.com/jiaxing-guo/Dartboard/issues"
+
 [dependency-groups]
 dev = ["mypy>=1.17", "pandas-stubs", "pytest>=8", "ruff>=0.12", "scipy>=1.14"]
 

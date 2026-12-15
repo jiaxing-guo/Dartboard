@@ -7,6 +7,7 @@ edition = "2024"
 rust-version = "1.96"
 license = "Apache-2.0"
 readme = "README.md"
+repository = "https://github.com/jiaxing-guo/Dartboard"
 keywords = ["finance", "quant", "statistics", "factor-analysis", "information-coefficient"]
 categories = ["finance", "mathematics", "science"]
 exclude = ["python/", "tests/", "examples/", "docs/", "pyproject.toml", "uv.lock"]

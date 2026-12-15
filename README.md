@@ -30,8 +30,8 @@ on overlapping 21-day returns called **66% of useless factors significant** at t
 Dartboard called 6%.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/false-positives-dark.svg">
-  <img alt="False positive rates of three tests on useless factors, for holding periods of 5, 21 and 63 days. Plain t-test: 36%, 66% and 79%. Newey-West: 7%, 10% and 12%. Dartboard: 5%, 6% and 5%." src="docs/false-positives-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jiaxing-guo/Dartboard/main/docs/false-positives-dark.svg">
+  <img alt="False positive rates of three tests on useless factors, for holding periods of 5, 21 and 63 days. Plain t-test: 36%, 66% and 79%. Newey-West: 7%, 10% and 12%. Dartboard: 5%, 6% and 5%." src="https://raw.githubusercontent.com/jiaxing-guo/Dartboard/main/docs/false-positives-light.svg">
 </picture>
 
 The name comes from Burton Malkiel's *A Random Walk Down Wall Street* (1973), in which a
@@ -168,7 +168,7 @@ more, and factors that favor whole sectors need `groups` (21-day holding period)
 | 70% of the factor is its sector | 18.6% | 7.6% | 5.6% |
 
 Rates have a sampling error of one to two percentage points. Reproduce them with
-`examples/false_positives.py`.
+[`examples/false_positives.py`](https://github.com/jiaxing-guo/Dartboard/blob/main/examples/false_positives.py).
 
 ## How does Dartboard compare?
 
@@ -195,7 +195,8 @@ strategy with a deflated Sharpe ratio.
 | 20 factors against 2,000 random ones each: `compare_factors` | 35 s |
 
 Factors with the same stocks and similar turnover share their random factors, so testing many
-costs less than testing each alone. Reproduce the times with `examples/benchmark.py`.
+costs less than testing each alone. Reproduce the times with
+[`examples/benchmark.py`](https://github.com/jiaxing-guo/Dartboard/blob/main/examples/benchmark.py).
 
 ## How it works
 
@@ -274,5 +275,5 @@ Created by [Guo Jiaxing](https://github.com/jiaxing-guo).
 
 ## License
 
-Copyright 2026 Guo Jiaxing. Released under the [Apache License 2.0](LICENSE). Dartboard is
+Copyright 2026 Guo Jiaxing. Released under the [Apache License 2.0](https://github.com/jiaxing-guo/Dartboard/blob/main/LICENSE). Dartboard is
 research software and not investment advice.

@@ -205,7 +205,9 @@ def main() -> None:
     )
     docs = Path(__file__).parents[1] / "docs"
     for name, theme in (("light", LIGHT), ("dark", DARK)):
-        (docs / f"false-positives-{name}.svg").write_text(draw_chart(rates, theme), encoding="utf-8")
+        (docs / f"false-positives-{name}.svg").write_text(
+            draw_chart(rates, theme), encoding="utf-8"
+        )
     print()
     print_table(
         ("Trending sectors", "Newey-West", "Dartboard", "Dartboard with `groups`"),

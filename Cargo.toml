@@ -1,0 +1,29 @@
+[package]
+name = "dartboard"
+version = "0.1.0"
+description = "Fast cross-sectional signal tests, calibrated against random signals"
+authors = ["Guo Jiaxing"]
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+readme = "README.md"
+keywords = ["finance", "quant", "statistics", "backtesting", "information-coefficient"]
+categories = ["finance", "mathematics", "science"]
+exclude = ["python/", "tests/", "examples/", "docs/", "pyproject.toml", "uv.lock"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# The Python extension module. maturin turns it on; plain `cargo` builds stay free of Python.
+python = ["dep:numpy", "dep:pyo3"]
+
+[dependencies]
+numpy = { version = "0.30", optional = true }
+pyo3 = { version = "0.30", features = ["abi3-py312"], optional = true }
+rand_xoshiro = "0.8"
+rayon = "1.12"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1

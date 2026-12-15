@@ -1,0 +1,72 @@
+[project]
+name = "Dartboard"
+version = "0.1.0"
+description = "Fast cross-sectional signal tests, calibrated against random signals"
+readme = "README.md"
+authors = [{ name = "Guo Jiaxing" }]
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = ["numpy>=2.0", "pandas>=2.2.2"]
+keywords = ["alpha", "factor", "finance", "information-coefficient", "quant", "statistics"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Office/Business :: Financial :: Investment",
+    "Typing :: Typed",
+]
+
+[dependency-groups]
+dev = ["mypy>=1.17", "pandas-stubs", "pytest>=8", "ruff>=0.12", "scipy>=1.14"]
+
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[tool.maturin]
+module-name = "dartboard._core"
+python-source = "python"
+features = ["python"]
+
+[tool.maturin.sbom]
+# The generated file would record the path of the checkout on the machine that builds a wheel.
+rust = false
+
+[tool.uv]
+# Rebuild the extension when its Rust source changes.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "src/**/*.rs" },
+]
+
+[tool.ruff]
+line-length = 100
+src = ["python"]
+
+[tool.ruff.lint]
+select = ["B", "D", "E4", "E7", "E9", "F", "I", "SIM", "UP"]
+ignore = ["D105", "D107"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.mypy]
+strict = true
+files = ["python", "tests", "examples"]
+mypy_path = "python"
+
+[[tool.mypy.overrides]]
+module = "scipy.*"
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "python"]
+addopts = "--doctest-modules"
